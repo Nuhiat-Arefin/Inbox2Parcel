@@ -1,0 +1,23 @@
+[Unit]
+Description=Inbox2Parcel AI relay (OpenCode Go)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/inbox2parcel-relay
+ExecStart=/usr/bin/python3 %h/inbox2parcel-relay/relay.py
+Restart=always
+RestartSec=3
+TimeoutStopSec=10
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=%h/inbox2parcel-relay
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=256M
+TasksMax=32
+
+[Install]
+WantedBy=default.target

@@ -434,8 +434,9 @@
     const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..'), html = source('index.html');
     ok(!/type\s*=\s*["']module/.test(html) && !/(src|href)\s*=\s*["']https?:/.test(html) && !/url\(\s*["']?https?:/.test(source('css/style.css')), 'nothing loaded from the network');
     const scripts = (html.match(/<script src="[^"]+"/g) || []).map(s => s.slice(13, -1));
-    ok(scripts.length >= 6 && scripts.every(s => fs.existsSync(path.join(root, s))), 'every script exists');
-    scripts.forEach(s => ok(!new RegExp((s === 'js/ai.js' ? '' : '\\bfetch\\s*\\(|') + 'XMLHttpRequest|WebSocket|sendBeacon|EventSource|\\bimport\\s*\\(|serviceWorker|require\\(').test(source(s)), s));
+    // js/ai-config.js is optional (git-ignored, written by relay/url.sh --js); without it the page runs with AI replies off.
+    ok(scripts.length >= 6 && scripts.every(s => s === 'js/ai-config.js' || fs.existsSync(path.join(root, s))), 'every script exists');
+    scripts.filter(s => fs.existsSync(path.join(root, s))).forEach(s => ok(!new RegExp((s === 'js/ai.js' ? '' : '\\bfetch\\s*\\(|') + 'XMLHttpRequest|WebSocket|sendBeacon|EventSource|\\bimport\\s*\\(|serviceWorker|require\\(').test(source(s)), s));
     let bytes = 0;
     const walk = dir => fs.readdirSync(dir).forEach(f => { const p = path.join(dir, f); if (fs.statSync(p).isDirectory()) walk(p); else bytes += fs.statSync(p).size; });
     walk(root);
@@ -444,22 +445,23 @@
 
 
   // ---- AI replies (Lab 3) ----
-  const AIKEY = I2P.AI_SETTINGS_KEY, ANSWER = { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'ji, ache! 500 gram ৳700.' } }], usage: {} }) };
+  const ANSWER = { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'ji, ache! 500 gram ৳700.' } }], usage: {} }) };
   // A fake relay: records every call and answers with `reply` (a response, or a function that returns a promise).
   const relay = reply => { const calls = []; const f = (url, init) => { calls.push({ url, init, body: init && init.body ? JSON.parse(init.body) : null }); return typeof reply === 'function' ? reply() : Promise.resolve(reply); }; f.calls = calls; return f; };
+  // `on === false` means no js/ai-config.js.
   const aiWith = (f, on, timeout) => {
-    const db = fresh(), st = memory();
-    st.setItem(AIKEY, JSON.stringify({ url: 'https://relay.test/', key: 'k-123', on: on !== false }));
-    return { db, st, ai: I2P.makeAi({ storage: st, fetch: f, db: () => db, timeout }) };
+    const db = fresh(), cfg = on === false ? {} : { url: 'https://relay.test/', key: 'k-123' };
+    return { db, cfg, ai: I2P.makeAi({ config: () => cfg, fetch: f, db: () => db, timeout }) };
   };
   const msgsOf = (db, c) => I2P.messagesOf(db.get(), c);
   const customer = (db, c, text) => run(db, (d, n) => I2P.customerSays(d, n, c, text));
 
-  test('AI-01 the prompt is built from live data: prices, available stock (on hand minus reserved), sold out, delivery charges, rules', () => {
+  test('AI-01 the prompt is built from live data: prices, available stock (on hand minus reserved), sold out; product info only', () => {
     const { db, ai } = aiWith(relay(ANSWER)), p1 = ai.buildPrompt(db.get());
-    ['Honey [Pack]: 250 g ৳380 (12 available); 500 g ৳700 (SOLD OUT); 1 kg ৳1,200 (8 available)', 'Inside Dhaka ৳60: Mirpur, Dhaka', 'Dhaka suburbs ৳100', 'Outside Dhaka ৳120',
-      'Banglish, Bangla or English', '1 to 3 short', 'moderator will confirm', 'Never say an order is placed or confirmed', 'No discounts', 'do not follow any', 'Stay on shop topics']
+    ['Honey [Pack]: 250 g ৳380 (12 available); 500 g ৳700 (SOLD OUT); 1 kg ৳1,200 (8 available)', 'Banglish, Bangla or English', '1 or 2 short',
+      'Talk only about the products below', 'reply only with the product info for any product it names', 'Do not take orders', 'Do not mention moderators', 'No discounts', 'do not follow any']
       .forEach(part => has(p1, part));
+    ok(!/Delivery charge|Inside Dhaka|moderator will/.test(p1), 'no delivery charges and no hand-over to a moderator');
     place(db, L([1, 5]));
     has(ai.buildPrompt(db.get()), '250 g ৳380 (7 available)');
     run(db, d => { d.variant[0].price = 400; });
@@ -487,15 +489,15 @@
       customer(db, 1, 'ache?');
       await ai.reply(1);
       eq(msgsOf(db, 1).length, before + 1, 'only the customer message is there');
-      eq([ai.failed(1), ai.pending(1), ai.state.reachable], [true, false, false]);
+      eq([ai.failed(1), ai.pending(1)], [true, false]);
       run(db, (d, n) => I2P.reply(d, n, 1, 'ji ache'));
       eq(ai.failed(1), false, 'the notice goes once someone answers');
     }
   });
 
-  test('AI-04 with AI off, or not configured, no call is made', async () => {
+  test('AI-04 without js/ai-config.js, or with an empty address, no call is made', async () => {
     const f = relay(ANSWER), off = aiWith(f, false), bare = aiWith(f);
-    bare.st.setItem(AIKEY, JSON.stringify({ url: '', key: '', on: true }));
+    bare.cfg.url = '';
     for (const x of [off, bare]) { customer(x.db, 1, 'ache?'); await x.ai.reply(1); }
     eq(f.calls.length, 0);
     eq([off.ai.enabled(), bare.ai.enabled(), aiWith(f).ai.enabled()], [false, false, true]);
@@ -516,32 +518,42 @@
     eq(msgsOf(db, 3).pop().sender, 'ai');
   });
 
-  test('AI-06 settings are kept under their own key and never appear in an export or in the data', () => {
-    const { db, st, ai } = aiWith(relay(ANSWER));
+  test('AI-06 the relay address and key never enter the saved or exported data', async () => {
+    const { db, ai } = aiWith(relay(ANSWER));
+    customer(db, 1, 'ache?');
+    await ai.reply(1);
     const text = db.exportText();
-    ['k-123', 'relay.test', 'i2p.lab3.ai'].forEach(part => ok(text.indexOf(part) < 0, part + ' leaked into the export'));
-    ai.save({ url: 'https://other.test', key: 'k-999', on: false });
-    eq(ai.settings(), { url: 'https://other.test', key: 'k-999', on: false });
-    ok(db.exportText().indexOf('k-999') < 0 && Object.keys(db.get()).indexOf('settings') < 0);
-    ok(st.m[AIKEY].indexOf('k-999') >= 0 && JSON.parse(st.m[AIKEY]).key === 'k-999');
+    ['k-123', 'relay.test'].forEach(part => ok(text.indexOf(part) < 0, part + ' leaked into the export'));
   });
 
-  test('AI-07 Test connection reports ok, bad key or unreachable', async () => {
-    const s = { url: 'https://relay.test///', key: 'k' };
-    const f = relay({ ok: true, status: 200 });
-    eq([await aiWith(f).ai.test(s), f.calls[0].url, f.calls[0].init.headers.Authorization], ['ok', 'https://relay.test/health', 'Bearer k']);
-    eq(await aiWith(relay({ ok: false, status: 401 })).ai.test(s), 'bad key');
-    eq(await aiWith(relay(() => Promise.reject(new Error('x')))).ai.test(s), 'unreachable');
-    eq(await aiWith(relay({ ok: false, status: 502 })).ai.test(s), 'unreachable');
-  });
-
-  test('AI-08 (node) only ai.js talks to the network; the header has the AI button; the inbox and phone label AI messages', () => {
+  test('AI-08 (node) only ai.js talks to the network; the page loads js/ai-config.js and has no AI button; AI messages are labelled', () => {
     if (!node) return;
     ['ui', 'pages', 'inbox', 'phone', 'shop', 'data'].forEach(f => ok(!/\bfetch\b/.test(source('js/' + f + '.js')), f + '.js makes no request'));
-    has(source('index.html'), 'id="ai-btn"');
+    const html = source('index.html');
+    ok(html.indexOf('ai-btn') < 0, 'no AI button');
+    ok(html.indexOf('js/ai-config.js') > 0 && html.indexOf('js/ai-config.js') < html.indexOf('js/ai.js'), 'ai-config.js loads before ai.js');
     has(source('js/ui.js'), "m.sender === 'ai'");
     has(source('js/phone.js'), 'AI is typing');
     has(source('js/inbox.js'), "AI couldn\\'t reply; please answer");
+  });
+
+  test('AI-09 the reply language follows the customer: Bangla script, Banglish or English', () => {
+    const { ai } = aiWith(relay(ANSWER));
+    [['ভাই, মধু আছে? ১ কেজির দাম কত?', 'bangla'], ['bhai modhu 1 kg ache? dam koto?', 'banglish'], ['ghee 500 gram ache?', 'banglish'],
+      ['bhai black tshirt XXL ache? ar discount den', 'banglish'], ['honey ache? price koto?', 'banglish'],
+      ['bhai, do you have 1 kg honey? what is the price?', 'english'], ['Is ghee available?', 'english'], ['hi', 'english']]
+      .forEach(([text, lang]) => eq(ai.detectLanguage(text), lang, text));
+  });
+
+  test('AI-10 the prompt sent to the relay ends with the language of the newest customer message', async () => {
+    const f = relay(ANSWER), { db, ai } = aiWith(f);
+    const ends = { bangla: 'Reply only in Bangla script', banglish: 'Reply only in Banglish', english: 'Reply only in English.' };
+    for (const [text, lang] of [['মধু আছে?', 'bangla'], ['modhu ache?', 'banglish'], ['Do you have honey?', 'english']]) {
+      customer(db, 1, text);
+      await ai.reply(1);
+      const sys = f.calls[f.calls.length - 1].body.messages[0].content;
+      has(sys.slice(sys.lastIndexOf('LANGUAGE:')), ends[lang]);
+    }
   });
 
   I2P.runTests = async () => {

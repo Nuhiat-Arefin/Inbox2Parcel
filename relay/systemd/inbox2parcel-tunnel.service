@@ -1,0 +1,23 @@
+[Unit]
+Description=Inbox2Parcel relay HTTPS quick tunnel
+After=inbox2parcel-relay.service
+Wants=inbox2parcel-relay.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/inbox2parcel-relay
+ExecStart=%h/inbox2parcel-relay/bin/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8790
+Restart=always
+RestartSec=5
+TimeoutStopSec=10
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=256M
+TasksMax=32
+
+[Install]
+WantedBy=default.target

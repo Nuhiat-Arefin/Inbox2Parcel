@@ -18,13 +18,22 @@ Go key, and a Cloudflare quick tunnel gives it a temporary https address for the
   (or env `OPENCODE_GO_KEY`). It is never logged, printed or returned. The log has one line per request
   (time, purpose, model, status, tokens, ms), never content.
 
-## Before a demo (on Fedora)
+## Always on (Fedora user services)
 
-    cd ~/inbox2parcel-relay && ./start.sh      # prints "Relay address: https://....trycloudflare.com" and the demo key
-    # enter both in the page's Settings dialog, press Test connection
-    cd ~/inbox2parcel-relay && ./stop.sh       # after the demo
+The relay and its quick tunnel run all the time as `systemd --user` services (lingering is on, so they survive
+logout and reboot, and restart if they crash). Install once from this folder on Fedora:
 
-The quick tunnel gets a new address every start. Logs: `run/relay.log`, `run/tunnel.log`.
+    cp systemd/*.service ~/.config/systemd/user/ && systemctl --user daemon-reload
+    systemctl --user enable --now inbox2parcel-relay inbox2parcel-tunnel
+
+The page reads the address and key from `web/js/ai-config.js` (git-ignored, so a fresh clone has none and runs with
+AI replies off; copy `web/` to the pendrive from the Mac). The address changes only when the tunnel restarts (for
+example when Fedora reboots); the page then shows "AI couldn't reply". Write the file again from the Mac and recopy it:
+
+    ssh fedora '~/inbox2parcel-relay/url.sh --js' > ~/Inbox2Parcel/web/js/ai-config.js
+
+`./url.sh` alone prints the address (asked from the running tunnel) and key.
+Logs: `journalctl --user -u inbox2parcel-relay -u inbox2parcel-tunnel`.
 Tests (no network, no key needed): `python3 tests/test_relay.py`.
 
 ## Limits
