@@ -4,3 +4,4 @@ relay/run/
 relay/bin/
 relay/config.json
 web/js/ai-config.js
+*.zip
