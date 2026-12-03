@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Inbox2Parcel order desk</title>
+<link rel="icon" href="img/logo.png" type="image/png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img class="logo" alt="" src="img/logo.png"><span>Inbox2Parcel</span></div>
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button type="button" class="tab" role="tab" id="tabbtn-inbox" aria-controls="tab-inbox">Inbox</button>
+    <button type="button" class="tab" role="tab" id="tabbtn-orders" aria-controls="tab-orders">Orders</button>
+    <button type="button" class="tab" role="tab" id="tabbtn-stock" aria-controls="tab-stock">Stock</button>
+  </nav>
+  <div class="top-right">
+    <label class="staff-pick">Staff <select id="staff-select" aria-label="Signed in as"></select></label>
+    <button type="button" class="btn" id="phone-btn" aria-pressed="false" aria-controls="phone-dock">Customer phone</button>
+    <button type="button" class="btn" id="export-btn" title="Save all data to one file">Export data</button>
+    <button type="button" class="btn" id="import-btn" title="Load a file made by Export data">Import data</button>
+    <input type="file" id="import-file" accept=".json,application/json" hidden aria-label="Choose an export file">
+    <button type="button" class="btn" id="reset-btn">Reset demo data</button>
+  </div>
+</header>
+<div id="warn" class="warn top-error" role="status" hidden></div>
+<div id="msg" class="notice top-error" role="status" hidden></div>
+<div class="stage">
+  <main>
+    <section id="tab-inbox" class="panel panel-inbox" role="tabpanel" aria-labelledby="tabbtn-inbox" hidden></section>
+    <section id="tab-orders" class="panel" role="tabpanel" aria-labelledby="tabbtn-orders" hidden></section>
+    <section id="tab-stock" class="panel" role="tabpanel" aria-labelledby="tabbtn-stock" hidden></section>
+  </main>
+  <aside id="phone-dock" class="phone-dock" aria-label="Customer phone (demo)" hidden></aside>
+</div>
+<noscript><p class="error top-error">This page needs JavaScript.</p></noscript>
+<script src="js/seed.js"></script>
+<script src="js/data.js"></script>
+<script src="js/shop.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pages.js"></script>
+<script src="js/inbox.js"></script>
+<script src="js/phone.js"></script>
+</body>
+</html>

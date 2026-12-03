@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inbox2Parcel tests</title>
+<style>
+  body { font: 15px/1.5 system-ui, "Segoe UI", sans-serif; margin: 20px; background: #f4f6fb; color: #10203a; }
+  #summary { font-size: 18px; font-weight: 700; padding: 10px 14px; border-radius: 8px; margin: 8px 0 16px; background: #e3f5ea; color: #1a7f4b; }
+  #summary.fail { background: #fdeceb; color: #b3261e; }
+  .ok { color: #1a7f4b; } .bad { color: #b3261e; font-weight: 700; }
+</style>
+</head>
+<body>
+<h1>Inbox2Parcel tests</h1>
+<p>The same tests as <code>node web/tests/run.js</code>, on their own in-memory data. Tests marked (node) read source files and check nothing here.</p>
+<div id="summary"></div>
+<ul id="out"></ul>
+<script src="js/seed.js"></script>
+<script src="js/data.js"></script>
+<script src="js/shop.js"></script>
+<script src="tests/tests.js"></script>
+<script>
+  const results = I2P.runTests(), failed = results.filter(r => r.error).length;
+  const summary = document.getElementById('summary');
+  summary.textContent = failed ? failed + ' failed, ' + (results.length - failed) + ' passed' : 'All ' + results.length + ' tests passed';
+  summary.className = failed ? 'fail' : '';
+  results.forEach(r => {
+    const li = document.createElement('li');
+    li.className = r.error ? 'bad' : 'ok';
+    li.textContent = (r.error ? 'FAIL: ' : 'pass: ') + r.name + (r.error ? ' — ' + r.error : '');
+    document.getElementById('out').append(li);
+  });
+</script>
+</body>
+</html>
