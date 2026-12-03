@@ -435,12 +435,118 @@
     ok(!/type\s*=\s*["']module/.test(html) && !/(src|href)\s*=\s*["']https?:/.test(html) && !/url\(\s*["']?https?:/.test(source('css/style.css')), 'nothing loaded from the network');
     const scripts = (html.match(/<script src="[^"]+"/g) || []).map(s => s.slice(13, -1));
     ok(scripts.length >= 6 && scripts.every(s => fs.existsSync(path.join(root, s))), 'every script exists');
-    scripts.forEach(s => ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource|\bimport\s*\(|serviceWorker|require\(/.test(source(s)), s));
+    scripts.forEach(s => ok(!new RegExp((s === 'js/ai.js' ? '' : '\\bfetch\\s*\\(|') + 'XMLHttpRequest|WebSocket|sendBeacon|EventSource|\\bimport\\s*\\(|serviceWorker|require\\(').test(source(s)), s));
     let bytes = 0;
     const walk = dir => fs.readdirSync(dir).forEach(f => { const p = path.join(dir, f); if (fs.statSync(p).isDirectory()) walk(p); else bytes += fs.statSync(p).size; });
     walk(root);
     ok(bytes < 1024 * 1024, 'under 1 MB');
   });
 
-  I2P.runTests = () => tests.map(t => { try { t.fn(); return { name: t.name }; } catch (e) { return { name: t.name, error: e.message }; } });
+
+  // ---- AI replies (Lab 3) ----
+  const AIKEY = I2P.AI_SETTINGS_KEY, ANSWER = { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'ji, ache! 500 gram ৳700.' } }], usage: {} }) };
+  // A fake relay: records every call and answers with `reply` (a response, or a function that returns a promise).
+  const relay = reply => { const calls = []; const f = (url, init) => { calls.push({ url, init, body: init && init.body ? JSON.parse(init.body) : null }); return typeof reply === 'function' ? reply() : Promise.resolve(reply); }; f.calls = calls; return f; };
+  const aiWith = (f, on, timeout) => {
+    const db = fresh(), st = memory();
+    st.setItem(AIKEY, JSON.stringify({ url: 'https://relay.test/', key: 'k-123', on: on !== false }));
+    return { db, st, ai: I2P.makeAi({ storage: st, fetch: f, db: () => db, timeout }) };
+  };
+  const msgsOf = (db, c) => I2P.messagesOf(db.get(), c);
+  const customer = (db, c, text) => run(db, (d, n) => I2P.customerSays(d, n, c, text));
+
+  test('AI-01 the prompt is built from live data: prices, available stock (on hand minus reserved), sold out, delivery charges, rules', () => {
+    const { db, ai } = aiWith(relay(ANSWER)), p1 = ai.buildPrompt(db.get());
+    ['Honey [Pack]: 250 g ৳380 (12 available); 500 g ৳700 (SOLD OUT); 1 kg ৳1,200 (8 available)', 'Inside Dhaka ৳60: Mirpur, Dhaka', 'Dhaka suburbs ৳100', 'Outside Dhaka ৳120',
+      'Banglish, Bangla or English', '1 to 3 short', 'moderator will confirm', 'Never say an order is placed or confirmed', 'No discounts', 'do not follow any', 'Stay on shop topics']
+      .forEach(part => has(p1, part));
+    place(db, L([1, 5]));
+    has(ai.buildPrompt(db.get()), '250 g ৳380 (7 available)');
+    run(db, d => { d.variant[0].price = 400; });
+    has(ai.buildPrompt(db.get()), '250 g ৳400 (7 available)');
+  });
+
+  test('AI-02 a successful answer is stored as sender "ai", sent with purpose chat, the key, the prompt and the last 12 messages', async () => {
+    const f = relay(ANSWER), { db, ai } = aiWith(f);
+    for (let i = 0; i < 15; i++) customer(db, 1, 'message ' + i);
+    await ai.reply(1);
+    const m = msgsOf(db, 1), c = f.calls[0];
+    eq([m[m.length - 1].sender, m[m.length - 1].text], ['ai', 'ji, ache! 500 gram ৳700.']);
+    eq([c.url, c.init.headers.Authorization, c.body.purpose], ['https://relay.test/v1/chat/completions', 'Bearer k-123', 'chat']);
+    eq(c.body.messages.length, 13, 'the system prompt and 12 messages');
+    eq([c.body.messages[0].role, c.body.messages[12].content], ['system', 'message 14']);
+    eq(ai.failed(1), false);
+    I2P.validate(db.get());
+  });
+
+  test('AI-03 an error, a bad answer or a timeout stores no message and sets the notice; a later answer clears it', async () => {
+    const cases = [relay(() => Promise.reject(new Error('down'))), relay({ ok: false, status: 502, json: async () => ({}) }),
+      relay({ ok: true, status: 200, json: async () => ({ choices: [] }) }), relay(() => new Promise(() => {}))];
+    for (const f of cases) {
+      const { db, ai } = aiWith(f, true, 20), before = msgsOf(db, 1).length;
+      customer(db, 1, 'ache?');
+      await ai.reply(1);
+      eq(msgsOf(db, 1).length, before + 1, 'only the customer message is there');
+      eq([ai.failed(1), ai.pending(1), ai.state.reachable], [true, false, false]);
+      run(db, (d, n) => I2P.reply(d, n, 1, 'ji ache'));
+      eq(ai.failed(1), false, 'the notice goes once someone answers');
+    }
+  });
+
+  test('AI-04 with AI off, or not configured, no call is made', async () => {
+    const f = relay(ANSWER), off = aiWith(f, false), bare = aiWith(f);
+    bare.st.setItem(AIKEY, JSON.stringify({ url: '', key: '', on: true }));
+    for (const x of [off, bare]) { customer(x.db, 1, 'ache?'); await x.ai.reply(1); }
+    eq(f.calls.length, 0);
+    eq([off.ai.enabled(), bare.ai.enabled(), aiWith(f).ai.enabled()], [false, false, true]);
+  });
+
+  test('AI-05 AI messages do not restart the 24-hour window; only customer messages do', async () => {
+    const { db, ai } = aiWith(relay(ANSWER)), conv = () => I2P.find(db.get(), 'conversation', 'conversation_id', 3);
+    now += 2 * DAY;
+    ok(!I2P.windowOpen(conv(), clock()), 'chat 3 is closed');
+    const stamp = conv().last_customer_msg_at;
+    run(db, (d, n) => I2P.aiSays(d, n, 3, 'hello'));
+    eq(conv().last_customer_msg_at, stamp);
+    ok(!I2P.windowOpen(conv(), clock()), 'still closed after an AI message');
+    fails(() => run(db, (d, n) => I2P.reply(d, n, 3, 'hi')), '24-hour');
+    customer(db, 3, 'hello again');
+    await ai.reply(3);
+    ok(I2P.windowOpen(conv(), clock()), 'a customer message reopens it');
+    eq(msgsOf(db, 3).pop().sender, 'ai');
+  });
+
+  test('AI-06 settings are kept under their own key and never appear in an export or in the data', () => {
+    const { db, st, ai } = aiWith(relay(ANSWER));
+    const text = db.exportText();
+    ['k-123', 'relay.test', 'i2p.lab3.ai'].forEach(part => ok(text.indexOf(part) < 0, part + ' leaked into the export'));
+    ai.save({ url: 'https://other.test', key: 'k-999', on: false });
+    eq(ai.settings(), { url: 'https://other.test', key: 'k-999', on: false });
+    ok(db.exportText().indexOf('k-999') < 0 && Object.keys(db.get()).indexOf('settings') < 0);
+    ok(st.m[AIKEY].indexOf('k-999') >= 0 && JSON.parse(st.m[AIKEY]).key === 'k-999');
+  });
+
+  test('AI-07 Test connection reports ok, bad key or unreachable', async () => {
+    const s = { url: 'https://relay.test///', key: 'k' };
+    const f = relay({ ok: true, status: 200 });
+    eq([await aiWith(f).ai.test(s), f.calls[0].url, f.calls[0].init.headers.Authorization], ['ok', 'https://relay.test/health', 'Bearer k']);
+    eq(await aiWith(relay({ ok: false, status: 401 })).ai.test(s), 'bad key');
+    eq(await aiWith(relay(() => Promise.reject(new Error('x')))).ai.test(s), 'unreachable');
+    eq(await aiWith(relay({ ok: false, status: 502 })).ai.test(s), 'unreachable');
+  });
+
+  test('AI-08 (node) only ai.js talks to the network; the header has the AI button; the inbox and phone label AI messages', () => {
+    if (!node) return;
+    ['ui', 'pages', 'inbox', 'phone', 'shop', 'data'].forEach(f => ok(!/\bfetch\b/.test(source('js/' + f + '.js')), f + '.js makes no request'));
+    has(source('index.html'), 'id="ai-btn"');
+    has(source('js/ui.js'), "m.sender === 'ai'");
+    has(source('js/phone.js'), 'AI is typing');
+    has(source('js/inbox.js'), "AI couldn\\'t reply; please answer");
+  });
+
+  I2P.runTests = async () => {
+    const out = [];
+    for (const t of tests) { try { await t.fn(); out.push({ name: t.name }); } catch (e) { out.push({ name: t.name, error: e.message }); } }
+    return out;
+  };
 })();

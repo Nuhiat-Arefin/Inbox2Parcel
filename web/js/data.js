@@ -34,7 +34,7 @@
   const PROVIDERS = ['bkash', 'nagad', 'rocket'];
   const STATUSES = ['draft', 'confirmed', 'packed', 'booked', 'shipped', 'delivered', 'refused', 'returned', 'cancelled'];
   const OPEN = ['draft', 'confirmed', 'packed', 'booked'];
-  const ENUMS = [['channel', 'name', ['messenger', 'website', 'phone']], ['message', 'sender', ['customer', 'staff']],
+  const ENUMS = [['channel', 'name', ['messenger', 'website', 'phone']], ['message', 'sender', ['customer', 'staff', 'ai']],
     ['staff', 'role', ['shop_admin', 'moderator', 'packer', 'accountant']], ['customer_order', 'status', STATUSES],
     ['payment', 'provider', PROVIDERS], ['stock_movement', 'kind', ['order_out', 'return_in']]];
 

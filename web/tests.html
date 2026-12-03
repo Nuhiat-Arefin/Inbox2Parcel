@@ -18,9 +18,11 @@
 <script src="js/seed.js"></script>
 <script src="js/data.js"></script>
 <script src="js/shop.js"></script>
+<script src="js/ai.js"></script>
 <script src="tests/tests.js"></script>
 <script>
-  const results = I2P.runTests(), failed = results.filter(r => r.error).length;
+  I2P.runTests().then(results => {
+  const failed = results.filter(r => r.error).length;
   const summary = document.getElementById('summary');
   summary.textContent = failed ? failed + ' failed, ' + (results.length - failed) + ' passed' : 'All ' + results.length + ' tests passed';
   summary.className = failed ? 'fail' : '';
@@ -29,6 +31,7 @@
     li.className = r.error ? 'bad' : 'ok';
     li.textContent = (r.error ? 'FAIL: ' : 'pass: ') + r.name + (r.error ? ' — ' + r.error : '');
     document.getElementById('out').append(li);
+  });
   });
 </script>
 </body>

@@ -39,7 +39,7 @@
       'aria-current': String(c.id === state.sel), onclick: () => { state.sel = c.id; draw(); } },
     ui.avatar(c.customer.customer_id, c.customer.name, 48),
     h('div', { class: 'tx' }, h('div', { class: 'nm' }, c.customer.name),
-      h('div', { class: 'pv' }, c.last ? (c.last.sender === 'staff' ? 'You: ' : '') + c.last.text + ' · ' + dhaka.dateTime(c.last.sent_at) : 'New chat'),
+      h('div', { class: 'pv' }, c.last ? (c.last.sender === 'staff' ? 'You: ' : c.last.sender === 'ai' ? 'AI: ' : '') + c.last.text + ' · ' + dhaka.dateTime(c.last.sent_at) : 'New chat'),
       h('div', { class: 'bd' }, c.badges.map(b => h('span', { class: 'ch' + (b === 'Blocked' ? ' bad' : b === 'Draft' ? ' warn' : '') }, b)))),
     c.waiting ? h('span', { class: 'ud', title: 'Waiting for a reply' }) : null)));
   }
@@ -50,6 +50,7 @@
       h('div', { class: 'm' }, (cust.phone || 'No phone yet') + ' · ' + I2P.cap(find(d, 'channel', 'channel_id', conv.channel_id).name))));
     clear(strip).append(h('span', { class: open ? 'win-open' : 'win-closed' },
       open ? '24 h reply window open until ' + dhaka.dateTime(Date.parse(last) + 24 * 3600000) : '24 h window closed: wait for the customer to write again'));
+    if (I2P.ai.failed(conv.conversation_id)) strip.append(h('span', { class: 'ai-note' }, 'AI couldn\'t reply; please answer'));
     text.disabled = send.disabled = !open;
     text.placeholder = open ? 'Write a reply' : '24-hour window closed';
     ui.bubbles(msgs, I2P.messagesOf(d, conv.conversation_id), 'staff');

@@ -39,7 +39,8 @@
     msgs.forEach(m => {
       const t = Date.parse(m.sent_at);
       if (t - prev > 30 * 60000 || dhaka.day(t) !== dhaka.day(prev)) box.append(ui.h('div', { class: 'ts' }, dhaka.dateTime(t)));
-      box.append(ui.h('div', { class: 'mr' + (m.sender === mine ? ' r' : ''), title: dhaka.clock(t) }, ui.h('div', { class: 'bub' }, m.text)));
+      box.append(ui.h('div', { class: 'mr' + (m.sender === mine ? ' r' : ''), title: dhaka.clock(t) },
+        ui.h('div', { class: 'bub' }, m.sender === 'ai' ? ui.h('span', { class: 'ailab' }, 'AI') : null, m.text)));
       prev = t;
     });
     box.scrollTop = box.scrollHeight;
@@ -77,6 +78,8 @@
     ui.pages[ui.tab]();
     ui.pages.phone();
   }
+
+  ui.render = render;
 
   function showTab(name) {
     ui.tab = name;

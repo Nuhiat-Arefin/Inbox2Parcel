@@ -119,6 +119,9 @@
     say(d, now, convId, 'staff', text);
   }
 
+  // The AI's reply is stored like any message, but it never touches last_customer_msg_at, so it cannot reopen the 24-hour window.
+  const aiSays = (d, now, convId, text) => say(d, now, convId, 'ai', text);
+
   function customerSays(d, now, convId, text) {
     say(d, now, convId, 'customer', text);
     find(d, 'conversation', 'conversation_id', convId).last_customer_msg_at = iso(now);
@@ -227,5 +230,5 @@
   }
 
   Object.assign(I2P, { PAYABLE, LABEL, find, cap, label, optionRows, pickVariant, stockGrid, codOf, placeOrder, confirmOrder, setStatus, addPayment, releaseHolds, windowOpen,
-    reply, customerSays, startChat, messagesOf, chatList, orderView, orderList, stockView, receipt });
+    reply, aiSays, customerSays, startChat, messagesOf, chatList, orderView, orderList, stockView, receipt });
 })();

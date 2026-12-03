@@ -1,1 +1,5 @@
 .DS_Store
+relay/demo-key
+relay/run/
+relay/bin/
+relay/config.json
