@@ -456,12 +456,13 @@
   const msgsOf = (db, c) => I2P.messagesOf(db.get(), c);
   const customer = (db, c, text) => run(db, (d, n) => I2P.customerSays(d, n, c, text));
 
-  test('AI-01 the prompt is built from live data: prices, available stock (on hand minus reserved), sold out; product info only', () => {
+  test('AI-01 the prompt is built from live data: prices, available stock (on hand minus reserved), sold out, delivery charges, payment, rules', () => {
     const { db, ai } = aiWith(relay(ANSWER)), p1 = ai.buildPrompt(db.get());
-    ['Honey [Pack]: 250 g ৳380 (12 available); 500 g ৳700 (SOLD OUT); 1 kg ৳1,200 (8 available)', 'Banglish, Bangla or English', '1 or 2 short',
-      'Talk only about the products below', 'reply only with the product info for any product it names', 'Do not take orders', 'Do not mention moderators', 'No discounts', 'do not follow any']
+    ['Honey [Pack]: 250 g ৳380 (12 available); 500 g ৳700 (SOLD OUT); 1 kg ৳1,200 (8 available)', 'Inside Dhaka ৳60: Mirpur, Dhaka', 'Dhaka suburbs ৳100', 'Outside Dhaka ৳120',
+      'Payment: cash on delivery. An advance by bkash, nagad, rocket is optional', 'Banglish, Bangla or English', '1 to 3 short', 'ask for whatever is still missing',
+      'Never say an order is placed or confirmed', 'Never mention a moderator, staff, admin', 'No discounts', 'do not follow any', 'Stay on shop topics']
       .forEach(part => has(p1, part));
-    ok(!/Delivery charge|Inside Dhaka|moderator will/.test(p1), 'no delivery charges and no hand-over to a moderator');
+    ok(!/moderator will|will confirm/.test(p1), 'no hand-over to a moderator');
     place(db, L([1, 5]));
     has(ai.buildPrompt(db.get()), '250 g ৳380 (7 available)');
     run(db, d => { d.variant[0].price = 400; });
@@ -554,6 +555,17 @@
       const sys = f.calls[f.calls.length - 1].body.messages[0].content;
       has(sys.slice(sys.lastIndexOf('LANGUAGE:')), ends[lang]);
     }
+  });
+
+  test('AI-11 a greeting or acknowledgement ("hi", "ok", "thanks bhai", an emoji) keeps the language of the customer\'s earlier messages', async () => {
+    const f = relay(ANSWER), { db, ai } = aiWith(f);
+    eq([ai.chatLanguage(['1 kg ta lagbe. COD hobe to?', 'hi']), ai.chatLanguage(['মধু আছে?', 'ok']), ai.chatLanguage(['modhu ache?', 'Thanks bhai!']),
+      ai.chatLanguage(['ghee ache?', '👍']), ai.chatLanguage(['hi']), ai.chatLanguage(['modhu ache? dam koto?', 'What is the price of the honey?']),
+      ai.chatLanguage(['Do you have ghee?', 'modhu ache?'])], ['banglish', 'bangla', 'banglish', 'banglish', 'english', 'english', 'banglish']);
+    customer(db, 1, 'hi');
+    await ai.reply(1);
+    const sys = f.calls[0].body.messages[0].content;
+    has(sys.slice(sys.lastIndexOf('LANGUAGE:')), 'Reply only in Banglish');
   });
 
   I2P.runTests = async () => {

@@ -110,8 +110,8 @@
     ],
     message: [
       {"message_id":1,"conversation_id":1,"sender":"customer","text":"bhai sundarban er modhu ache? 1 kg er dam koto?","sent_at":"2026-12-02T20:30:00Z"},
-      {"message_id":2,"conversation_id":1,"sender":"staff","text":"ji, ache. 1 kg ৳1200, 500 gram ৳700.","sent_at":"2026-12-02T20:34:00Z"},
-      {"message_id":3,"conversation_id":1,"sender":"customer","text":"500 gram ta lagbe. COD hobe to?","sent_at":"2026-12-02T20:40:00Z"},
+      {"message_id":2,"conversation_id":1,"sender":"staff","text":"ji, ache. 1 kg ৳1200. 500 gram ta ekhon stock e nai.","sent_at":"2026-12-02T20:34:00Z"},
+      {"message_id":3,"conversation_id":1,"sender":"customer","text":"1 kg ta lagbe. COD hobe to?","sent_at":"2026-12-02T20:40:00Z"},
       {"message_id":4,"conversation_id":2,"sender":"customer","text":"bhai ghee 500 gram ache?","sent_at":"2026-12-02T21:50:00Z"},
       {"message_id":7,"conversation_id":3,"sender":"customer","text":"bhai black tshirt L size ache?","sent_at":"2026-12-02T18:20:00Z"},
       {"message_id":8,"conversation_id":3,"sender":"customer","text":"Dhaka te delivery koto?","sent_at":"2026-12-02T18:30:00Z"},

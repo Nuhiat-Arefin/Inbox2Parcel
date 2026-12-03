@@ -28,7 +28,8 @@
     style: 'width:' + size + 'px;height:' + size + 'px;font-size:' + Math.round(size * 0.38) + 'px;background:hsl(' + (id * 67 % 360) + ',55%,40%)'
   }, name.split(' ').map(w => w.charAt(0)).join('').slice(0, 2).toUpperCase());
 
-  // Chat bubbles for one thread. `mine` is the sender drawn on the right. Redrawn only when the messages change.
+  // Chat bubbles for one thread, seen from one side: `mine` is 'customer' (the phone) or 'staff' (the inbox, where the
+  // AI's replies are the shop's side too). That side's messages are drawn on the right. Redrawn only when they change.
   ui.bubbles = (box, msgs, mine) => {
     const sig = msgs.map(m => m.message_id).join();
     if (box.dataset.sig === sig) return;
@@ -39,7 +40,7 @@
     msgs.forEach(m => {
       const t = Date.parse(m.sent_at);
       if (t - prev > 30 * 60000 || dhaka.day(t) !== dhaka.day(prev)) box.append(ui.h('div', { class: 'ts' }, dhaka.dateTime(t)));
-      box.append(ui.h('div', { class: 'mr' + (m.sender === mine ? ' r' : ''), title: dhaka.clock(t) },
+      box.append(ui.h('div', { class: 'mr' + ((m.sender === 'customer') === (mine === 'customer') ? ' r' : ''), title: dhaka.clock(t) },
         ui.h('div', { class: 'bub' }, m.sender === 'ai' ? ui.h('span', { class: 'ailab' }, 'AI') : null, m.text)));
       prev = t;
     });
